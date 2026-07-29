@@ -56,9 +56,19 @@ Convert a PNG or JPEG:
 py tools/convert_image.py photo.jpg
 ```
 
-This center-crops to 640×400, dithers to the panel's seven colors, and creates
-`photo.bin`. Use `--contain` to preserve the entire image with white
-letterboxing, or `--no-dither` for flat graphics.
+This center-crops to 640×400, boosts contrast and saturation, dithers to the
+panel's seven colors, and creates `photo.bin`. Use `--contain` to preserve the
+entire image with white letterboxing, or `--no-dither` for flat graphics.
+
+For an even stronger look:
+
+```powershell
+py tools/convert_image.py photo.jpg --contrast 1.4 --saturation 1.7
+```
+
+The defaults are contrast `1.25`, saturation `1.45`, sharpness `1.15`, and
+automatic black/white point adjustment. Each value can be overridden. Use
+`--no-auto-contrast` if highlights or shadows become clipped.
 
 ## File format
 

@@ -5,7 +5,7 @@ import argparse
 from array import array
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageOps
 
 WIDTH, HEIGHT = 640, 400
 PALETTE = (
@@ -19,13 +19,36 @@ PALETTE = (
 )
 
 
-def prepare(source: Path, crop: bool) -> Image.Image:
+def enhance(
+    image: Image.Image,
+    contrast: float,
+    saturation: float,
+    sharpness: float,
+    auto_contrast: bool,
+) -> Image.Image:
+    if auto_contrast:
+        image = ImageOps.autocontrast(image, cutoff=1)
+    image = ImageEnhance.Color(image).enhance(saturation)
+    image = ImageEnhance.Contrast(image).enhance(contrast)
+    return ImageEnhance.Sharpness(image).enhance(sharpness)
+
+
+def prepare(
+    source: Path,
+    crop: bool,
+    contrast: float,
+    saturation: float,
+    sharpness: float,
+    auto_contrast: bool,
+) -> Image.Image:
     image = ImageOps.exif_transpose(Image.open(source)).convert("RGBA")
     background = Image.new("RGBA", image.size, "white")
     image = Image.alpha_composite(background, image).convert("RGB")
     if crop:
-        return ImageOps.fit(image, (WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        image = ImageOps.fit(image, (WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        return enhance(image, contrast, saturation, sharpness, auto_contrast)
     image.thumbnail((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    image = enhance(image, contrast, saturation, sharpness, auto_contrast)
     canvas = Image.new("RGB", (WIDTH, HEIGHT), "white")
     canvas.paste(image, ((WIDTH - image.width) // 2, (HEIGHT - image.height) // 2))
     return canvas
@@ -79,12 +102,30 @@ def main() -> None:
     parser.add_argument("output", nargs="?", type=Path, help="output .bin path")
     parser.add_argument("--contain", action="store_true", help="letterbox instead of center-cropping")
     parser.add_argument("--no-dither", action="store_true", help="disable Floyd-Steinberg dithering")
+    parser.add_argument("--contrast", type=float, default=1.25, help="contrast multiplier (default: 1.25)")
+    parser.add_argument("--saturation", type=float, default=1.45, help="color multiplier (default: 1.45)")
+    parser.add_argument("--sharpness", type=float, default=1.15, help="sharpness multiplier (default: 1.15)")
+    parser.add_argument(
+        "--no-auto-contrast",
+        action="store_true",
+        help="disable automatic black/white point adjustment",
+    )
     args = parser.parse_args()
 
     output = args.output or args.input.with_suffix(".bin")
     if output.suffix.lower() != ".bin":
         parser.error("output filename must end in .bin")
-    frame = convert(prepare(args.input, not args.contain), not args.no_dither)
+    if min(args.contrast, args.saturation, args.sharpness) < 0:
+        parser.error("enhancement multipliers cannot be negative")
+    image = prepare(
+        args.input,
+        not args.contain,
+        args.contrast,
+        args.saturation,
+        args.sharpness,
+        not args.no_auto_contrast,
+    )
+    frame = convert(image, not args.no_dither)
     output.write_bytes(frame)
     print(f"Wrote {output} ({len(frame):,} bytes)")
 
